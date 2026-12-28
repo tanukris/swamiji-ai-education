@@ -1044,8 +1044,12 @@ function swamijiUploadFinalize_(data) {
     const count = Number(upload.values[3]), expectedSize = Number(upload.values[2]);
     const rows = db.chunks.getDataRange().getValues().slice(1).filter(r=>String(r[0])===id).sort((a,b)=>Number(a[1])-Number(b[1]));
     if (rows.length !== count || rows.some((r,i)=>Number(r[1])!==i)) throw new Error("Upload is incomplete: one or more chunks are missing.");
-    let bytes = [];
-    rows.forEach(r=>{ bytes = bytes.concat(DriveApp.getFileById(String(r[2])).getBlob().getBytes()); });
+    // Append bytes in-place; repeated Array.concat copies the growing 10 MB buffer.
+    const bytes = [];
+    rows.forEach(r=>{
+      const part = DriveApp.getFileById(String(r[2])).getBlob().getBytes();
+      for (let j=0;j<part.length;j++) bytes.push(part[j]);
+    });
     if (bytes.length !== expectedSize || bytes.length > SWAMIJI_UPLOAD_MAX_BYTES_) throw new Error("Final PDF size validation failed.");
     if (bytes.length < 5 || bytes[0] !== 37 || bytes[1] !== 80 || bytes[2] !== 68 || bytes[3] !== 70 || bytes[4] !== 45) throw new Error("The uploaded file does not have a valid PDF signature.");
     const folderId = PropertiesService.getScriptProperties().getProperty("SWAMIJI_DOCUMENT_FOLDER_ID");
@@ -1096,9 +1100,14 @@ function swamijiUploadApprove_(data) {
 }
 
 function swamijiUploadReject_(data) {
-  const db=swamijiUploadSheets_(), upload=swamijiUploadRow_(db.uploads,String(data.uploadId||""));
-  if (!upload || upload.values[4]!=="PENDING_REVIEW") throw new Error("This PDF is not awaiting review.");
-  db.uploads.getRange(upload.row,5).setValue("REJECTED");
-  db.uploads.getRange(upload.row,14).setValue(new Date());
-  return {ok:true,status:"REJECTED"};
+  const id=String(data.uploadId||"");
+  if (!/^[a-f0-9]{32}$/.test(id)) throw new Error("Invalid upload ID.");
+  const db=swamijiUploadSheets_(), lock=LockService.getScriptLock(); lock.waitLock(10000);
+  try {
+    const upload=swamijiUploadRow_(db.uploads,id);
+    if (!upload || upload.values[4]!=="PENDING_REVIEW") throw new Error("This PDF is not awaiting review.");
+    db.uploads.getRange(upload.row,5).setValue("REJECTED");
+    db.uploads.getRange(upload.row,14).setValue(new Date());
+    return {ok:true,status:"REJECTED"};
+  } finally { lock.releaseLock(); }
 }
