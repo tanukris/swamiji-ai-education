@@ -54,22 +54,22 @@
 <section class="admin-panel">
 <p class="eyebrow">ADMIN WORKSPACE</p>
 <h2 class="admin-section-title">Knowledge Intelligence</h2>
-<p class="admin-note">The three management areas are laid out below. Their live data operations will be enabled only after the authenticated server APIs and Google Apps Script admin actions are connected and tested.</p>
+<p class="admin-note">The dashboard now reads a protected, read-only snapshot from Google Drive and the SWAMIJI database. Editing and upload controls will be added only after this connection is verified.</p>
 <div class="admin-grid">
 <article class="module">
 <div class="symbol">▤</div><h3>PDF Knowledge Library</h3>
 <p>Organise source PDFs, inspect extraction status, and prepare verified material for SWAMIJI’s knowledge base.</p>
-<span class="state">UI READY · API PENDING</span>
+<span class="state">LIVE DATA · READ ONLY</span>
 </article>
 <article class="module">
 <div class="symbol">⌘</div><h3>KnowledgeBase Manager</h3>
 <p>Review topic records, class and language tags, source references, and verification status before publishing.</p>
-<span class="state">UI READY · API PENDING</span>
+<span class="state">LIVE DATA · READ ONLY</span>
 </article>
 <article class="module">
 <div class="symbol">✧</div><h3>Persistent Memory</h3>
 <p>Review core project memories and teacher context, with controlled changes and an auditable workflow.</p>
-<span class="state">UI READY · API PENDING</span>
+<span class="state">LIVE DATA · READ ONLY</span>
 </article>
 </div>
 </section>
@@ -84,7 +84,20 @@
 <li>Drive and Sheets operations are not exposed until each admin API independently validates the session.</li>
 <li>PDF, KnowledgeBase and Memory changes remain disabled until the Apps Script admin action contract is implemented and tested.</li>
 </ul>
-<p id="dashboard-status" class="status-line" role="status"></p>
+<p id="dashboard-status" class="status-line" role="status">Loading protected SWAMIJI data…</p>
+<div class="admin-grid" id="live-counts" aria-live="polite"></div>
+<section class="admin-panel" style="margin-top:20px">
+<h2 class="admin-section-title">PDF Knowledge Library</h2>
+<div id="pdf-list" class="admin-note">Loading PDF records…</div>
+</section>
+<section class="admin-panel">
+<h2 class="admin-section-title">KnowledgeBase Records</h2>
+<div id="kb-list" class="admin-note">Loading KnowledgeBase…</div>
+</section>
+<section class="admin-panel">
+<h2 class="admin-section-title">Persistent Memory Records</h2>
+<div id="memory-list" class="admin-note">Loading Memory…</div>
+</section>
 </section>
 </section>
 </main>
@@ -109,6 +122,40 @@
   login.hidden=false;
   loginStatus.textContent="Secure session status could not be checked. Refresh the page and try again.";
  }
+ async function loadAdminData(){
+  const status=document.getElementById("dashboard-status");
+  try{
+   const response=await fetch("/.netlify/functions/admin-data",{credentials:"same-origin",cache:"no-store"});
+   const data=await response.json();
+   if(response.status===401){location.href="/admin/?error=google_auth_failed";return;}
+   if(!response.ok)throw new Error(data.error||"Admin data could not be loaded.");
+   const counts=data.counts||{};
+   const countRoot=document.getElementById("live-counts");
+   countRoot.replaceChildren();
+   [["PDF documents",counts.pdfs],["KnowledgeBase records",counts.knowledgeBase],["Saved memories",counts.memory]].forEach(([label,value])=>{
+    const card=document.createElement("article");card.className="module";
+    const h=document.createElement("h3");h.textContent=String(value??0);
+    const p=document.createElement("p");p.textContent=label;
+    card.append(h,p);countRoot.append(card);
+   });
+   function renderList(id,items,fields,empty){
+    const root=document.getElementById(id);root.replaceChildren();
+    if(!Array.isArray(items)||!items.length){root.textContent=empty;return;}
+    const list=document.createElement("ul");list.className="admin-list";
+    items.forEach(item=>{
+     const li=document.createElement("li");
+     li.textContent=fields.map(field=>item[field]||"").filter(Boolean).join(" · ")||"Record";
+     list.append(li);
+    });
+    root.append(list);
+   }
+   renderList("pdf-list",data.pdfs,["name","updated"],"No PDF files found in the configured library.");
+   renderList("kb-list",data.knowledgeBase,["Document ID","Topic","Category","Class","Language","Verification Status"],"No KnowledgeBase records found.");
+   renderList("memory-list",data.memory,["Memory Type","Memory Key","Memory Value","Source"],"No saved memories found.");
+   status.textContent="Secure read-only connection successful. Data is loaded from Google Drive and Sheets.";
+  }catch(error){status.textContent="Admin data connection failed: "+(error.message||"Unknown error");}
+ }
+ await loadAdminData();
  document.getElementById("logout").addEventListener("click",async function(){
   const button=this;
   button.disabled=true;
