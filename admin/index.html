@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>SWAMIJI | Admin Portal</title>
+<link rel="stylesheet" href="/styles.css">
+<style>
+.admin-wrap{max-width:760px;margin:9vh auto;padding:24px}.admin-card{background:#ffffffd9;border:1px solid #fff;border-radius:24px;padding:clamp(24px,5vw,48px);box-shadow:0 12px 0 #e5d8eb,0 25px 60px #8e779d22;text-align:center}.admin-mark{font-size:42px;color:#a879b0}.admin-card h1{font: bold clamp(32px,5vw,48px) Georgia,serif;margin:12px 0}.admin-card p{color:#786d82;line-height:1.7}.admin-login{display:inline-block;margin:18px 0;padding:15px 24px;border-radius:28px;background:linear-gradient(110deg,#a979b5,#8e7cc2);color:#fff;text-decoration:none;box-shadow:0 5px 0 #78649e}.admin-status{font-size:13px;color:#786d82;min-height:24px}.back{display:inline-block;margin-top:16px;color:#8b6c99}
+</style>
+</head>
+<body>
+<header><a class="brand" href="/">✿ SWAMIJI</a><nav><a href="/">Public Assistant</a></nav></header>
+<main class="admin-wrap"><section class="admin-card">
+<div class="admin-mark">✿</div><p class="eyebrow">RESTRICTED ADMIN AREA</p>
+<h1>SWAMIJI Admin Portal</h1>
+<p>Secure access for the project administrator. Sign in with the authorized Google account to continue.</p>
+<a class="admin-login" href="/.netlify/functions/admin-auth-start">Continue with Google</a>
+<div id="status" class="admin-status" role="status"></div>
+<a class="back" href="/">← Return to SWAMIJI</a>
+</section></main>
+<script>
+(async()=>{const s=document.getElementById('status');try{const r=await fetch('/.netlify/functions/admin-session',{credentials:'same-origin'});const d=await r.json();if(r.ok&&d.authenticated){s.textContent='Signed in as '+d.email+'. Admin tools will be enabled in the next phase.';}}catch(e){s.textContent='Sign-in status could not be checked.';}})();
+</script>
+</body></html>
