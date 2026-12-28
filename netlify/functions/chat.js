@@ -10,12 +10,13 @@ exports.handler = async function (event) {
   }
 
   const gasUrl = process.env.SWAMIJI_GAS_URL;
+  const backendSecret = process.env.SWAMIJI_BACKEND_SECRET;
 
-  if (!gasUrl) {
+  if (!gasUrl || !backendSecret) {
     return {
       statusCode: 500,
       body: JSON.stringify({
-        error: "SWAMIJI_GAS_URL is not configured in Netlify."
+        error: "Backend configuration is incomplete."
       })
     };
   }
@@ -23,14 +24,34 @@ exports.handler = async function (event) {
   try {
     const data = JSON.parse(event.body || "{}");
 
-    if (!Array.isArray(data.messages) || !data.messages.length) {
+    if (
+      !Array.isArray(data.messages) ||
+      data.messages.length === 0 ||
+      data.messages.length > 12
+    ) {
       return {
         statusCode: 400,
         body: JSON.stringify({
-          error: "Please provide a message."
+          error: "Invalid message request."
         })
       };
     }
+
+    const messages = data.messages.map(function (message) {
+      if (
+        !message ||
+        !["user", "assistant"].includes(message.role) ||
+        typeof message.content !== "string" ||
+        message.content.length > 6000
+      ) {
+        throw new Error("Invalid message format.");
+      }
+
+      return {
+        role: message.role,
+        content: message.content
+      };
+    });
 
     const response = await fetch(gasUrl, {
       method: "POST",
@@ -38,7 +59,8 @@ exports.handler = async function (event) {
         "Content-Type": "application/json"
       },
       body: JSON.stringify({
-        messages: data.messages
+        messages: messages,
+        backendSecret: backendSecret
       }),
       redirect: "follow"
     });
@@ -51,7 +73,7 @@ exports.handler = async function (event) {
       result = JSON.parse(responseText);
     } catch (error) {
       throw new Error(
-        "Google Apps Script returned an invalid response. Check doPost deployment."
+        "Google Apps Script returned an invalid response."
       );
     }
 
@@ -87,3 +109,4 @@ exports.handler = async function (event) {
     };
   }
 };
+
