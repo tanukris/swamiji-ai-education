@@ -54,7 +54,7 @@ exports.handler = async function(event) {
         Buffer.byteLength(data.chunkBase64, "utf8") > Math.ceil(MAX_CHUNK_BYTES * 4 / 3) + 8) {
       return reply(413, { error:"Chunk exceeds the 1 MB limit." });
     }
-    if (!/^[A-Za-z0-9_-]{20,80}$/.test(String(data.uploadId || "")) ||
+    if (!/^[a-f0-9]{32}$/.test(String(data.uploadId || "")) ||
         !Number.isInteger(data.chunkIndex) || data.chunkIndex < 0) {
       return reply(400, { error:"Invalid upload chunk metadata." });
     }

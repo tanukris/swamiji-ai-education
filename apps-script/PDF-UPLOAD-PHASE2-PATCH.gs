@@ -15,6 +15,7 @@
 const SWAMIJI_UPLOAD_MAX_BYTES_ = 10 * 1024 * 1024;
 const SWAMIJI_UPLOAD_CHUNK_BYTES_ = 1024 * 1024;
 const SWAMIJI_UPLOAD_ADMIN_ = "upsandka@gmail.com";
+const SWAMIJI_UPLOAD_OCR_LIMIT_ = 45000;
 
 function swamijiAdminUploadAction_(data) {
   if (String(data.adminEmail || "").toLowerCase() !== SWAMIJI_UPLOAD_ADMIN_) {
@@ -71,6 +72,17 @@ function swamijiUploadInit_(data) {
   return {ok:true,uploadId:id,chunkBytes:SWAMIJI_UPLOAD_CHUNK_BYTES_,chunkCount:count};
 }
 
+function swamijiUploadTempFolder_() {
+  const props = PropertiesService.getScriptProperties();
+  let id = props.getProperty("SWAMIJI_UPLOAD_TEMP_FOLDER_ID");
+  if (id) { try { return DriveApp.getFolderById(id); } catch (e) {} }
+  const parentId = props.getProperty("SWAMIJI_DOCUMENT_FOLDER_ID");
+  if (!parentId) throw new Error("SWAMIJI_DOCUMENT_FOLDER_ID is not configured.");
+  const folder = DriveApp.getFolderById(parentId).createFolder("_SWAMIJI_UPLOAD_TEMP");
+  props.setProperty("SWAMIJI_UPLOAD_TEMP_FOLDER_ID", folder.getId());
+  return folder;
+}
+
 function swamijiUploadChunk_(data) {
   const id = String(data.uploadId || "");
   const index = Number(data.chunkIndex);
@@ -89,7 +101,8 @@ function swamijiUploadChunk_(data) {
     if (bytes.length !== expectedBytes) throw new Error("Chunk byte length does not match expected size.");
     const existing = db.chunks.getDataRange().getValues();
     for (let i=1;i<existing.length;i++) if (String(existing[i][0])===id && Number(existing[i][1])===index) throw new Error("This chunk was already received.");
-    const temp = DriveApp.createFile(Utilities.newBlob(bytes,"application/octet-stream","swamiji-chunk-"+id+"-"+index));
+    const tempFolder = swamijiUploadTempFolder_();
+    const temp = tempFolder.createFile(Utilities.newBlob(bytes,"application/octet-stream","swamiji-chunk-"+id+"-"+index));
     db.chunks.appendRow([id,index,temp.getId()]);
     return {ok:true,chunkIndex:index,receivedBytes:bytes.length};
   } finally { lock.releaseLock(); }
@@ -109,6 +122,7 @@ function swamijiUploadFinalize_(data) {
     let bytes = [];
     rows.forEach(r=>{ bytes = bytes.concat(DriveApp.getFileById(String(r[2])).getBlob().getBytes()); });
     if (bytes.length !== expectedSize || bytes.length > SWAMIJI_UPLOAD_MAX_BYTES_) throw new Error("Final PDF size validation failed.");
+    if (bytes.length < 5 || bytes[0] !== 37 || bytes[1] !== 80 || bytes[2] !== 68 || bytes[3] !== 70 || bytes[4] !== 45) throw new Error("The uploaded file does not have a valid PDF signature.");
     const folderId = PropertiesService.getScriptProperties().getProperty("SWAMIJI_DOCUMENT_FOLDER_ID");
     if (!folderId) throw new Error("SWAMIJI_DOCUMENT_FOLDER_ID is not configured.");
     const pdfBlob = Utilities.newBlob(bytes,MimeType.PDF,String(upload.values[1]));
@@ -118,8 +132,8 @@ function swamijiUploadFinalize_(data) {
       const converted = Drive.Files.create({name:"SWAMIJI OCR "+pdf.getName(),mimeType:"application/vnd.google-apps.document"},pdf.getBlob(),{ocrLanguage:"hi"});
       extracted = DocumentApp.openById(converted.id).getBody().getText();
       DriveApp.getFileById(converted.id).setTrashed(true);
-      if (extracted && extracted.length <= 45000) ocrStatus = "OCR_READY";
-      else if (extracted) { extracted = extracted.substring(0,45000); ocrStatus = "OCR_TRUNCATED_REVIEW_REQUIRED"; }
+      if (extracted && extracted.length <= SWAMIJI_UPLOAD_OCR_LIMIT_) ocrStatus = "OCR_READY";
+      else if (extracted) { extracted = extracted.substring(0,SWAMIJI_UPLOAD_OCR_LIMIT_); ocrStatus = "OCR_TRUNCATED_REVIEW_REQUIRED"; }
       else ocrStatus = "OCR_EMPTY_REVIEW_REQUIRED";
     } catch (err) { ocrStatus = "OCR_FAILED_REVIEW_REQUIRED"; }
     db.uploads.getRange(upload.row,5).setValue("PENDING_REVIEW");
@@ -141,7 +155,9 @@ function swamijiUploadApprove_(data) {
   const id=String(data.uploadId||""), db=swamijiUploadSheets_(), lock=LockService.getScriptLock(); lock.waitLock(10000);
   try {
     const upload=swamijiUploadRow_(db.uploads,id);
+    if (String(data.confirmApproval || "") !== "APPROVE") throw new Error("Explicit approval confirmation is required.");
     if (!upload || upload.values[4]!=="PENDING_REVIEW") throw new Error("This PDF is not awaiting approval.");
+    if (String(upload.values[12] || "") !== "OCR_READY") throw new Error("OCR is incomplete or failed. This PDF cannot be published automatically.");
     const ss=db.ss, kb=ss.getSheetByName("KnowledgeBase");
     if (!kb) throw new Error("KnowledgeBase sheet not found.");
     const text=String(upload.values[11]||"");
