@@ -24,10 +24,11 @@ While the OAuth app is in Testing status, add upsandka@gmail.com as a test user.
 - /.netlify/functions/admin-auth-start
 - /.netlify/functions/admin-auth-callback
 - /.netlify/functions/admin-session
+- /.netlify/functions/admin-logout
 
-The callback checks the HMAC-protected OAuth state cookie, exchanges the authorization code server-side, verifies Google userinfo and email_verified, permits only upsandka@gmail.com, and issues a four-hour HttpOnly/Secure/SameSite session cookie.
+The callback checks the HMAC-protected OAuth state cookie, exchanges the authorization code server-side, verifies Google's ID token signature via tokeninfo and checks audience, issuer, expiry, and email_verified, permits only upsandka@gmail.com, and issues a four-hour HttpOnly/Secure/SameSite session cookie.
 
 ## Security boundary
-This is only the first authentication foundation. Every future admin API must independently validate the signed session server-side before reading or changing Drive, Sheets, or knowledge records. Add CSRF protection and logout/session revocation before enabling mutations. Never rely on browser display state for authorization.
+This is only the first authentication foundation. Every future admin API must independently validate the signed session server-side before reading or changing Drive, Sheets, or knowledge records. Logout clears the browser session cookie. Add CSRF protection and server-side session revocation before enabling mutations. Never rely on browser display state for authorization.
 
 No Netlify deployment is authorized by this branch work.
