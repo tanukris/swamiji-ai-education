@@ -16,10 +16,10 @@
 <h1>SWAMIJI Admin Portal</h1>
 <p>Secure access for the project administrator. Sign in with the authorized Google account to continue.</p>
 <a class="admin-login" href="/.netlify/functions/admin-auth-start">Continue with Google</a>
-<div id="status" class="admin-status" role="status"></div>
+<div id="status" class="admin-status" role="status"></div><button id="admin-logout" type="button" hidden style="border:0;border-radius:22px;padding:11px 20px;background:#8e7cc2;color:white;cursor:pointer">Sign out</button>
 <a class="back" href="/">← Return to SWAMIJI</a>
 </section></main>
 <script>
-(async()=>{const s=document.getElementById('status');try{const r=await fetch('/.netlify/functions/admin-session',{credentials:'same-origin'});const d=await r.json();if(r.ok&&d.authenticated){s.textContent='Signed in as '+d.email+'. Admin tools will be enabled in the next phase.';}}catch(e){s.textContent='Sign-in status could not be checked.';}})();
+(async()=>{const s=document.getElementById('status');try{const r=await fetch('/.netlify/functions/admin-session',{credentials:'same-origin'});const d=await r.json();if(r.ok&&d.authenticated){s.textContent='Signed in as '+d.email+'. Admin tools will be enabled in the next phase.';document.getElementById('admin-logout').hidden=false;}const params=new URLSearchParams(location.search);if(params.has('error')){const messages={not_authorized:'This Google account is not authorized.',invalid_oauth_state:'Sign-in expired. Please try again.',google_auth_failed:'Google sign-in could not be completed.',google_signin_cancelled:'Google sign-in was cancelled.'};s.textContent=messages[params.get('error')]||'Sign-in failed. Please try again.';}}catch(e){s.textContent='Sign-in status could not be checked.';}document.getElementById('admin-logout').addEventListener('click',async()=>{const r=await fetch('/.netlify/functions/admin-logout',{method:'POST',credentials:'same-origin'});if(r.ok)location.reload();else s.textContent='Sign out failed. Please close this browser session.';});})();
 </script>
 </body></html>
