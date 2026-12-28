@@ -1092,7 +1092,12 @@ function swamijiUploadApprove_(data) {
     const text=String(upload.values[11]||"");
     if (!text.trim()) throw new Error("OCR text is empty. This PDF cannot be published to KnowledgeBase.");
     const docId="PDF-"+id.slice(0,12).toUpperCase();
-    kb.appendRow([docId,upload.values[7],upload.values[8],upload.values[9],upload.values[10],text,upload.values[1],String(upload.values[6]),"Admin Approved",new Date()]);
+    // Prevent duplicate KnowledgeBase rows if a request is retried after a partial write.
+    const last=kb.getLastRow();
+    const existingIds=last>1?kb.getRange(2,1,last-1,1).getDisplayValues().flat():[];
+    if (existingIds.indexOf(docId)===-1) {
+      kb.appendRow([docId,upload.values[7],upload.values[8],upload.values[9],upload.values[10],text,upload.values[1],String(upload.values[6]),"Admin Approved",new Date()]);
+    }
     db.uploads.getRange(upload.row,5).setValue("APPROVED");
     db.uploads.getRange(upload.row,14).setValue(new Date());
     return {ok:true,status:"APPROVED",documentId:docId};
