@@ -1,25 +1,127 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<title>SWAMIJI | Admin Portal</title>
+<title>SWAMIJI | Admin Control Centre</title>
 <link rel="stylesheet" href="/styles.css">
 <style>
-.admin-wrap{max-width:760px;margin:9vh auto;padding:24px}.admin-card{background:#ffffffd9;border:1px solid #fff;border-radius:24px;padding:clamp(24px,5vw,48px);box-shadow:0 12px 0 #e5d8eb,0 25px 60px #8e779d22;text-align:center}.admin-mark{font-size:42px;color:#a879b0}.admin-card h1{font: bold clamp(32px,5vw,48px) Georgia,serif;margin:12px 0}.admin-card p{color:#786d82;line-height:1.7}.admin-login{display:inline-block;margin:18px 0;padding:15px 24px;border-radius:28px;background:linear-gradient(110deg,#a979b5,#8e7cc2);color:#fff;text-decoration:none;box-shadow:0 5px 0 #78649e}.admin-status{font-size:13px;color:#786d82;min-height:24px}.back{display:inline-block;margin-top:16px;color:#8b6c99}
+:root{--ink:#44334f;--muted:#85768e;--plum:#8e70a4;--line:#eadfed}
+.admin-shell{max-width:1120px;margin:24px auto 70px;padding:0 22px}
+.admin-top{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:24px}
+.admin-top h1{font:700 clamp(30px,4vw,42px) Georgia,serif;margin:8px 0;color:var(--ink)}
+.admin-top p{margin:0;color:var(--muted);line-height:1.6}
+.admin-user{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:flex-end}
+.admin-pill{padding:9px 13px;border:1px solid #fff;border-radius:20px;background:#ffffffb8;color:#76627f;font-size:12px}
+.admin-btn{width:auto;padding:11px 17px;border-radius:22px;font-size:13px;background:linear-gradient(110deg,#a979b5,#8e7cc2);color:white}
+.admin-panel{background:#ffffffc9;border:1px solid #fff;border-radius:22px;padding:24px;box-shadow:0 7px 0 #e8dced,0 18px 40px #8e779d18;margin:20px 0}
+.admin-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:18px}
+.module{background:linear-gradient(145deg,#fff,#faf3fb 62%,#eef9f4);border:1px solid #fff;border-radius:19px;padding:20px;box-shadow:0 5px 0 #e9ddec,0 12px 24px #92789b16;min-height:220px;display:flex;flex-direction:column}
+.module .symbol{font-size:30px;color:#a879b0}
+.module h3{font:700 21px Georgia,serif;margin:12px 0 7px;color:var(--ink)}
+.module p{font-size:13px;line-height:1.65;color:var(--muted);margin:0 0 15px}
+.module .state{margin-top:auto;display:inline-flex;align-self:flex-start;border-radius:20px;padding:7px 10px;background:#f4edf7;color:#80688d;font-size:11px;font-weight:bold}
+.admin-section-title{font:700 23px Georgia,serif;margin:0 0 8px;color:var(--ink)}
+.admin-note{font-size:13px;color:var(--muted);line-height:1.7;margin:0}
+.admin-list{padding-left:19px;color:#786b81;font-size:13px;line-height:1.9;margin-bottom:0}
+.status-line{font-size:13px;color:var(--muted);min-height:20px}
+.login-card{max-width:720px;margin:9vh auto;padding:clamp(24px,5vw,48px);text-align:center;background:#ffffffd9;border:1px solid white;border-radius:24px;box-shadow:0 12px 0 #e5d8eb,0 25px 60px #8e779d22}
+.login-card h1{font:700 clamp(32px,5vw,48px) Georgia,serif;margin:12px 0}
+.login-card p{color:var(--muted);line-height:1.7}
+.login-btn{display:inline-block;margin:18px 0;padding:15px 24px;border-radius:28px;background:linear-gradient(110deg,#a979b5,#8e7cc2);color:#fff;text-decoration:none}
+@media(max-width:760px){.admin-grid{grid-template-columns:1fr}.admin-top{align-items:flex-start;flex-direction:column}.admin-user{justify-content:flex-start}.module{min-height:185px}}
 </style>
 </head>
 <body>
 <header><a class="brand" href="/">✿ SWAMIJI</a><nav><a href="/">Public Assistant</a></nav></header>
-<main class="admin-wrap"><section class="admin-card">
-<div class="admin-mark">✿</div><p class="eyebrow">RESTRICTED ADMIN AREA</p>
+<main class="admin-shell">
+<section id="login-view" class="login-card" hidden>
+<div style="font-size:42px;color:#a879b0">✿</div>
+<p class="eyebrow">RESTRICTED ADMIN AREA</p>
 <h1>SWAMIJI Admin Portal</h1>
-<p>Secure access for the project administrator. Sign in with the authorized Google account to continue.</p>
-<a class="admin-login" href="/.netlify/functions/admin-auth-start">Continue with Google</a>
-<div id="status" class="admin-status" role="status"></div><button id="admin-logout" type="button" hidden style="border:0;border-radius:22px;padding:11px 20px;background:#8e7cc2;color:white;cursor:pointer">Sign out</button>
-<a class="back" href="/">← Return to SWAMIJI</a>
-</section></main>
+<p>Sign in with the authorized Google account to open the project control centre.</p>
+<a class="login-btn" href="/.netlify/functions/admin-auth-start">Continue with Google</a>
+<p id="login-status" class="status-line" role="status"></p>
+</section>
+
+<section id="dashboard" hidden>
+<div class="admin-top">
+<div><p class="eyebrow">PROJECT ADMINISTRATION</p><h1>SWAMIJI Control Centre</h1><p>Knowledge, documents and assistant memory — managed responsibly.</p></div>
+<div class="admin-user"><span id="admin-email" class="admin-pill">Checking secure session…</span><button id="logout" class="admin-btn" type="button">Sign out</button></div>
+</div>
+
+<section class="admin-panel">
+<p class="eyebrow">ADMIN WORKSPACE</p>
+<h2 class="admin-section-title">Knowledge Intelligence</h2>
+<p class="admin-note">The three management areas are laid out below. Their live data operations will be enabled only after the authenticated server APIs and Google Apps Script admin actions are connected and tested.</p>
+<div class="admin-grid">
+<article class="module">
+<div class="symbol">▤</div><h3>PDF Knowledge Library</h3>
+<p>Organise source PDFs, inspect extraction status, and prepare verified material for SWAMIJI’s knowledge base.</p>
+<span class="state">UI READY · API PENDING</span>
+</article>
+<article class="module">
+<div class="symbol">⌘</div><h3>KnowledgeBase Manager</h3>
+<p>Review topic records, class and language tags, source references, and verification status before publishing.</p>
+<span class="state">UI READY · API PENDING</span>
+</article>
+<article class="module">
+<div class="symbol">✧</div><h3>Persistent Memory</h3>
+<p>Review core project memories and teacher context, with controlled changes and an auditable workflow.</p>
+<span class="state">UI READY · API PENDING</span>
+</article>
+</div>
+</section>
+
+<section class="admin-panel">
+<p class="eyebrow">IMPLEMENTATION STATUS</p>
+<h2 class="admin-section-title">Secure connection checklist</h2>
+<ul class="admin-list">
+<li>Google sign-in restricted to the authorised administrator.</li>
+<li>Signed session checked by the server-side session endpoint.</li>
+<li>Logout clears the browser session cookie.</li>
+<li>Drive and Sheets operations are not exposed until each admin API independently validates the session.</li>
+<li>PDF, KnowledgeBase and Memory changes remain disabled until the Apps Script admin action contract is implemented and tested.</li>
+</ul>
+<p id="dashboard-status" class="status-line" role="status"></p>
+</section>
+</section>
+</main>
 <script>
-(async()=>{const s=document.getElementById('status');try{const r=await fetch('/.netlify/functions/admin-session',{credentials:'same-origin'});const d=await r.json();if(r.ok&&d.authenticated){s.textContent='Signed in as '+d.email+'. Admin tools will be enabled in the next phase.';document.getElementById('admin-logout').hidden=false;}const params=new URLSearchParams(location.search);if(params.has('error')){const messages={not_authorized:'This Google account is not authorized.',invalid_oauth_state:'Sign-in expired. Please try again.',google_auth_failed:'Google sign-in could not be completed.',google_signin_cancelled:'Google sign-in was cancelled.'};s.textContent=messages[params.get('error')]||'Sign-in failed. Please try again.';}}catch(e){s.textContent='Sign-in status could not be checked.';}document.getElementById('admin-logout').addEventListener('click',async()=>{const r=await fetch('/.netlify/functions/admin-logout',{method:'POST',credentials:'same-origin'});if(r.ok)location.reload();else s.textContent='Sign out failed. Please close this browser session.';});})();
+(async function(){
+ const login=document.getElementById("login-view");
+ const dashboard=document.getElementById("dashboard");
+ const loginStatus=document.getElementById("login-status");
+ const params=new URLSearchParams(location.search);
+ const errors={not_authorized:"This Google account is not authorised for SWAMIJI Admin.",invalid_oauth_state:"The sign-in request expired. Please try again.",google_auth_failed:"Google sign-in could not be completed. Please try again.",google_signin_cancelled:"Google sign-in was cancelled."};
+ try{
+  const response=await fetch("/.netlify/functions/admin-session",{credentials:"same-origin",cache:"no-store"});
+  const data=await response.json();
+  if(response.ok&&data.authenticated){
+   dashboard.hidden=false;
+   document.getElementById("admin-email").textContent=data.email;
+  }else{
+   login.hidden=false;
+   loginStatus.textContent=errors[params.get("error")]||"Please sign in to continue.";
+  }
+ }catch(error){
+  login.hidden=false;
+  loginStatus.textContent="Secure session status could not be checked. Refresh the page and try again.";
+ }
+ document.getElementById("logout").addEventListener("click",async function(){
+  const button=this;
+  button.disabled=true;
+  try{
+   const response=await fetch("/.netlify/functions/admin-logout",{method:"POST",credentials:"same-origin"});
+   if(!response.ok)throw new Error("Logout request failed");
+   location.href="/admin/";
+  }catch(error){
+   document.getElementById("dashboard-status").textContent="Sign out failed. Please retry.";
+   button.disabled=false;
+  }
+ });
+})();
 </script>
-</body></html>
+</body>
+</html>
