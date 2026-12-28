@@ -19,7 +19,14 @@ function parseCookies(header) {
   }));
 }
 function redirect(path, cookies = []) {
-  return { statusCode: 302, headers: { Location: path, "Set-Cookie": cookies }, body: "" };
+  // Netlify requires multiple Set-Cookie values in multiValueHeaders,
+  // not an array inside the ordinary headers object.
+  return {
+    statusCode: 302,
+    headers: { Location: path },
+    multiValueHeaders: { "Set-Cookie": cookies },
+    body: ""
+  };
 }
 const clearState = STATE_COOKIE + "=; Path=/.netlify/functions/; HttpOnly; Secure; SameSite=Lax; Max-Age=0";
 
@@ -57,7 +64,6 @@ exports.handler = async function(event) {
     const tokens = await tokenResponse.json();
     if (!tokenResponse.ok || !tokens.id_token) throw new Error("Missing Google ID token");
 
-    // Google tokeninfo validates the signed token; enforce this app's audience and identity claims.
     const verifyResponse = await fetch("https://oauth2.googleapis.com/tokeninfo?id_token=" + encodeURIComponent(tokens.id_token));
     const claims = await verifyResponse.json();
     const now = Math.floor(Date.now() / 1000);
