@@ -951,6 +951,7 @@ function swamijiAdminUploadAction_(data) {
   if (action === "admin.upload.chunk") return swamijiUploadChunk_(data);
   if (action === "admin.upload.finalize") return swamijiUploadFinalize_(data);
   if (action === "admin.upload.pending") return swamijiUploadPending_();
+  if (action === "admin.upload.retryOcr") return swamijiUploadRetryOcr_(data);
   if (action === "admin.upload.approve") return swamijiUploadApprove_(data);
   if (action === "admin.upload.reject") return swamijiUploadReject_(data);
   throw new Error("Unsupported upload action.");
@@ -963,7 +964,7 @@ function swamijiUploadSheets_() {
   let uploads = ss.getSheetByName("PDFUploads");
   if (!uploads) {
     uploads = ss.insertSheet("PDFUploads");
-    uploads.appendRow(["Upload ID","Filename","Size","Chunk Count","Status","Created","Drive File ID","Category","Topic","Class","Language","OCR Text","OCR Status","Decision Date"]);
+    uploads.appendRow(["Upload ID","Filename","Size","Chunk Count","Status","Created","Drive File ID","Category","Topic","Class","Language","OCR Text","OCR Status","Decision Date","OCR Started"]);
     uploads.setFrozenRows(1);
   }
   let chunks = ss.getSheetByName("PDFUploadChunks");
@@ -1037,14 +1038,17 @@ function swamijiUploadFinalize_(data) {
   const id = String(data.uploadId || "");
   if (!/^[a-f0-9]{32}$/.test(id)) throw new Error("Invalid upload ID.");
   const db = swamijiUploadSheets_();
-  const lock = LockService.getScriptLock(); lock.waitLock(30000);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  let pdfId = "", filename = "";
   try {
     const upload = swamijiUploadRow_(db.uploads,id);
     if (!upload || upload.values[4] !== "RECEIVING") throw new Error("Upload is not ready to finalize.");
     const count = Number(upload.values[3]), expectedSize = Number(upload.values[2]);
-    const rows = db.chunks.getDataRange().getValues().slice(1).filter(r=>String(r[0])===id).sort((a,b)=>Number(a[1])-Number(b[1]));
+    const rows = db.chunks.getDataRange().getValues().slice(1)
+      .filter(r=>String(r[0])===id).sort((a,b)=>Number(a[1])-Number(b[1]));
     if (rows.length !== count || rows.some((r,i)=>Number(r[1])!==i)) throw new Error("Upload is incomplete: one or more chunks are missing.");
-    // Append bytes in-place; repeated Array.concat copies the growing 10 MB buffer.
+
     const bytes = [];
     rows.forEach(r=>{
       const part = DriveApp.getFileById(String(r[2])).getBlob().getBytes();
@@ -1054,29 +1058,106 @@ function swamijiUploadFinalize_(data) {
     if (bytes.length < 5 || bytes[0] !== 37 || bytes[1] !== 80 || bytes[2] !== 68 || bytes[3] !== 70 || bytes[4] !== 45) throw new Error("The uploaded file does not have a valid PDF signature.");
     const folderId = PropertiesService.getScriptProperties().getProperty("SWAMIJI_DOCUMENT_FOLDER_ID");
     if (!folderId) throw new Error("SWAMIJI_DOCUMENT_FOLDER_ID is not configured.");
-    const pdfBlob = Utilities.newBlob(bytes,MimeType.PDF,String(upload.values[1]));
-    const pdf = DriveApp.getFolderById(folderId).createFile(pdfBlob);
-    let extracted = "", ocrStatus = "OCR_FAILED";
-    try {
-      const converted = Drive.Files.create({name:"SWAMIJI OCR "+pdf.getName(),mimeType:"application/vnd.google-apps.document"},pdf.getBlob(),{ocrLanguage:"hi"});
-      extracted = DocumentApp.openById(converted.id).getBody().getText();
-      DriveApp.getFileById(converted.id).setTrashed(true);
-      if (extracted && extracted.length <= SWAMIJI_UPLOAD_OCR_LIMIT_) ocrStatus = "OCR_READY";
-      else if (extracted) { extracted = extracted.substring(0,SWAMIJI_UPLOAD_OCR_LIMIT_); ocrStatus = "OCR_TRUNCATED_REVIEW_REQUIRED"; }
-      else ocrStatus = "OCR_EMPTY_REVIEW_REQUIRED";
-    } catch (err) { ocrStatus = "OCR_FAILED_REVIEW_REQUIRED"; }
-    db.uploads.getRange(upload.row,5).setValue("PENDING_REVIEW");
-    db.uploads.getRange(upload.row,7).setValue(pdf.getId());
-    db.uploads.getRange(upload.row,12).setValue(extracted);
-    db.uploads.getRange(upload.row,13).setValue(ocrStatus);
-    rows.forEach(r=>{ try { DriveApp.getFileById(String(r[2])).setTrashed(true); } catch(e){} });
-    return {ok:true,status:"PENDING_REVIEW",filename:pdf.getName(),fileId:pdf.getId(),ocrStatus:ocrStatus,preview:extracted,previewTruncated:ocrStatus==="OCR_TRUNCATED_REVIEW_REQUIRED"};
-  } finally { lock.releaseLock(); }
+    filename = String(upload.values[1]);
+    const pdf = DriveApp.getFolderById(folderId).createFile(Utilities.newBlob(bytes,MimeType.PDF,filename));
+    pdfId = pdf.getId();
+
+    db.uploads.getRange(upload.row,5).setValue("OCR_QUEUED");
+    db.uploads.getRange(upload.row,7).setValue(pdfId);
+    db.uploads.getRange(upload.row,13).setValue("OCR_QUEUED");
+    db.uploads.getRange(upload.row,15).setValue("");
+    rows.forEach(r=>{try{DriveApp.getFileById(String(r[2])).setTrashed(true);}catch(cleanupError){}});
+    db.chunks.getDataRange().getValues().forEach((r,i)=>{if(i>0&&String(r[0])===id)db.chunks.deleteRow(i+1);});
+  } finally {
+    lock.releaseLock();
+  }
+
+  try {
+    swamijiSchedulePdfOcrWorker_();
+  } catch (err) {
+    const current=swamijiUploadRow_(db.uploads,id);
+    if(current){db.uploads.getRange(current.row,5).setValue("OCR_QUEUE_ERROR");db.uploads.getRange(current.row,13).setValue("OCR_QUEUE_ERROR");}
+    return {ok:true,status:"OCR_QUEUE_ERROR",filename:filename,fileId:pdfId,message:"PDF Drive में सुरक्षित है; OCR worker schedule नहीं हो सका। Admin retry कर सकता है।"};
+  }
+  return {ok:true,status:"OCR_QUEUED",filename:filename,fileId:pdfId,message:"PDF Drive में सुरक्षित है। OCR background process में चलेगा।"};
+}
+
+function swamijiSchedulePdfOcrWorker_() {
+  const exists=ScriptApp.getProjectTriggers().some(t=>t.getHandlerFunction()==="swamijiProcessPdfOcrQueue_");
+  if(!exists) ScriptApp.newTrigger("swamijiProcessPdfOcrQueue_").timeBased().after(60000).create();
+}
+
+function swamijiProcessPdfOcrQueue_() {
+  const db=swamijiUploadSheets_(), lock=LockService.getScriptLock();
+  let job=null;
+  lock.waitLock(10000);
+  try {
+    const values=db.uploads.getDataRange().getValues();
+    for(let i=1;i<values.length;i++){
+      if(String(values[i][4])==="OCR_QUEUED"){
+        job={row:i+1,id:String(values[i][0]),fileId:String(values[i][6]),filename:String(values[i][1])};
+        db.uploads.getRange(i+1,5).setValue("OCR_PROCESSING");
+        db.uploads.getRange(i+1,13).setValue("OCR_PROCESSING");
+        db.uploads.getRange(i+1,15).setValue(new Date());
+        break;
+      }
+    }
+  } finally {lock.releaseLock();}
+
+  if(job){
+    let extracted="",ocrStatus="OCR_FAILED_REVIEW_REQUIRED";
+    try{
+      const pdf=DriveApp.getFileById(job.fileId);
+      const converted=Drive.Files.create(
+        {name:"SWAMIJI OCR "+job.filename,mimeType:"application/vnd.google-apps.document"},
+        pdf.getBlob(),{ocrLanguage:"hi"}
+      );
+      try{extracted=DocumentApp.openById(converted.id).getBody().getText();}
+      finally{try{DriveApp.getFileById(converted.id).setTrashed(true);}catch(cleanupError){}}
+      if(extracted&&extracted.length<=SWAMIJI_UPLOAD_OCR_LIMIT_)ocrStatus="OCR_READY";
+      else if(extracted){extracted=extracted.substring(0,SWAMIJI_UPLOAD_OCR_LIMIT_);ocrStatus="OCR_TRUNCATED_REVIEW_REQUIRED";}
+      else ocrStatus="OCR_EMPTY_REVIEW_REQUIRED";
+    }catch(err){ocrStatus="OCR_FAILED_REVIEW_REQUIRED";}
+
+    const finishLock=LockService.getScriptLock();finishLock.waitLock(10000);
+    try{
+      const current=swamijiUploadRow_(db.uploads,job.id);
+      if(current&&current.values[4]==="OCR_PROCESSING"){
+        db.uploads.getRange(current.row,5).setValue("PENDING_REVIEW");
+        db.uploads.getRange(current.row,12).setValue(extracted);
+        db.uploads.getRange(current.row,13).setValue(ocrStatus);
+      }
+    }finally{finishLock.releaseLock();}
+  }
+  if(db.uploads.getDataRange().getValues().some((r,i)=>i>0&&String(r[4])==="OCR_QUEUED"))swamijiSchedulePdfOcrWorker_();
+}
+
+function swamijiUploadRetryOcr_(data) {
+  const id=String(data.uploadId||"");
+  if(!/^[a-f0-9]{32}$/.test(id))throw new Error("Invalid upload ID.");
+  const db=swamijiUploadSheets_(),lock=LockService.getScriptLock();lock.waitLock(10000);
+  try{
+    const upload=swamijiUploadRow_(db.uploads,id);
+    if(!upload||!upload.values[6])throw new Error("Saved PDF not found.");
+    const allowed=["OCR_QUEUE_ERROR","PENDING_REVIEW"];
+    const status=String(upload.values[4]),ocr=String(upload.values[12]||"");
+    if(!allowed.includes(status)||["OCR_READY","OCR_QUEUED","OCR_PROCESSING"].includes(ocr))throw new Error("This PDF is not eligible for OCR retry.");
+    db.uploads.getRange(upload.row,5).setValue("OCR_QUEUED");
+    db.uploads.getRange(upload.row,12).setValue("");
+    db.uploads.getRange(upload.row,13).setValue("OCR_QUEUED");
+    db.uploads.getRange(upload.row,15).setValue("");
+  }finally{lock.releaseLock();}
+  swamijiSchedulePdfOcrWorker_();
+  return {ok:true,status:"OCR_QUEUED",message:"OCR retry queue में जोड़ दिया गया है।"};
 }
 
 function swamijiUploadPending_() {
-  const db = swamijiUploadSheets_(), values = db.uploads.getDataRange().getDisplayValues(), out=[];
-  for (let i=1;i<values.length;i++) if (values[i][4]==="PENDING_REVIEW") out.push({uploadId:values[i][0],filename:values[i][1],size:Number(values[i][2]),status:values[i][4],fileId:values[i][6],category:values[i][7],topic:values[i][8],className:values[i][9],language:values[i][10],preview:values[i][11],ocrStatus:values[i][12]});
+  const db=swamijiUploadSheets_(),values=db.uploads.getDataRange().getDisplayValues(),out=[];
+  for(let i=1;i<values.length;i++){
+    if(["OCR_QUEUED","OCR_PROCESSING","PENDING_REVIEW","OCR_QUEUE_ERROR"].includes(values[i][4])){
+      out.push({uploadId:values[i][0],filename:values[i][1],size:Number(values[i][2]),status:values[i][4],fileId:values[i][6],category:values[i][7],topic:values[i][8],className:values[i][9],language:values[i][10],preview:values[i][11],ocrStatus:values[i][12],ocrStarted:values[i][14]});
+    }
+  }
   return {ok:true,pending:out.slice(-50)};
 }
 
