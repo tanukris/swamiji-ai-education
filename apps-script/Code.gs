@@ -1067,7 +1067,10 @@ function swamijiUploadFinalize_(data) {
     db.uploads.getRange(upload.row,13).setValue("OCR_QUEUED");
     db.uploads.getRange(upload.row,15).setValue("");
     rows.forEach(r=>{try{DriveApp.getFileById(String(r[2])).setTrashed(true);}catch(cleanupError){}});
-    db.chunks.getDataRange().getValues().forEach((r,i)=>{if(i>0&&String(r[0])===id)db.chunks.deleteRow(i+1);});
+    const chunkRows=db.chunks.getDataRange().getValues();
+    const deleteRows=[];
+    for(let i=1;i<chunkRows.length;i++)if(String(chunkRows[i][0])===id)deleteRows.push(i+1);
+    deleteRows.sort((a,b)=>b-a).forEach(rowNumber=>db.chunks.deleteRow(rowNumber));
   } finally {
     lock.releaseLock();
   }
@@ -1152,12 +1155,24 @@ function swamijiUploadRetryOcr_(data) {
 }
 
 function swamijiUploadPending_() {
-  const db=swamijiUploadSheets_(),values=db.uploads.getDataRange().getDisplayValues(),out=[];
-  for(let i=1;i<values.length;i++){
-    if(["OCR_QUEUED","OCR_PROCESSING","PENDING_REVIEW","OCR_QUEUE_ERROR"].includes(values[i][4])){
-      out.push({uploadId:values[i][0],filename:values[i][1],size:Number(values[i][2]),status:values[i][4],fileId:values[i][6],category:values[i][7],topic:values[i][8],className:values[i][9],language:values[i][10],preview:values[i][11],ocrStatus:values[i][12],ocrStarted:values[i][14]});
+  const db=swamijiUploadSheets_(),lock=LockService.getScriptLock();
+  const out=[],now=Date.now(),staleAfterMs=8*60*1000;
+  lock.waitLock(10000);
+  try {
+    const values=db.uploads.getDataRange().getValues();
+    for(let i=1;i<values.length;i++){
+      let status=String(values[i][4]||""),ocrStatus=String(values[i][12]||"");
+      const started=values[i][14] instanceof Date?values[i][14].getTime():0;
+      if(status==="OCR_PROCESSING"&&started>0&&now-started>staleAfterMs){
+        db.uploads.getRange(i+1,5).setValue("PENDING_REVIEW");
+        db.uploads.getRange(i+1,13).setValue("OCR_FAILED_REVIEW_REQUIRED");
+        status="PENDING_REVIEW";ocrStatus="OCR_FAILED_REVIEW_REQUIRED";
+      }
+      if(["OCR_QUEUED","OCR_PROCESSING","PENDING_REVIEW","OCR_QUEUE_ERROR"].includes(status)){
+        out.push({uploadId:String(values[i][0]),filename:String(values[i][1]),size:Number(values[i][2]),status:status,fileId:String(values[i][6]),category:String(values[i][7]),topic:String(values[i][8]),className:String(values[i][9]),language:String(values[i][10]),preview:String(values[i][11]||""),ocrStatus:ocrStatus,ocrStarted:values[i][14] instanceof Date?values[i][14].toISOString():""});
+      }
     }
-  }
+  } finally {lock.releaseLock();}
   return {ok:true,pending:out.slice(-50)};
 }
 
