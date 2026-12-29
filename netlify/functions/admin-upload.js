@@ -47,7 +47,7 @@ exports.handler = async function(event) {
   } catch (_) { return reply(400, { error:"Invalid JSON request." }); }
 
   const action = String(data.action || "");
-  const allowed = new Set(["admin.upload.init","admin.upload.chunk","admin.upload.finalize","admin.upload.pending","admin.upload.approve","admin.upload.reject"]);
+  const allowed = new Set(["admin.upload.init","admin.upload.chunk","admin.upload.finalize","admin.upload.pending","admin.upload.retryOcr","admin.upload.approve","admin.upload.reject"]);
   if (!allowed.has(action)) return reply(400, { error:"Unsupported upload action." });
   if (action === "admin.upload.chunk") {
     if (typeof data.chunkBase64 !== "string" || !data.chunkBase64 ||
