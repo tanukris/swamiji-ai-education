@@ -964,9 +964,11 @@ function swamijiUploadSheets_() {
   let uploads = ss.getSheetByName("PDFUploads");
   if (!uploads) {
     uploads = ss.insertSheet("PDFUploads");
-    uploads.appendRow(["Upload ID","Filename","Size","Chunk Count","Status","Created","Drive File ID","Category","Topic","Class","Language","OCR Text","OCR Status","Decision Date","OCR Started"]);
     uploads.setFrozenRows(1);
   }
+  // Backward-compatible schema migration for an existing PDFUploads sheet.
+  if (uploads.getMaxColumns() < 15) uploads.insertColumnsAfter(uploads.getMaxColumns(),15-uploads.getMaxColumns());
+  uploads.getRange(1,1,1,15).setValues([["Upload ID","Filename","Size","Chunk Count","Status","Created","Drive File ID","Category","Topic","Class","Language","OCR Text","OCR Status","Decision Date","OCR Started"]]);
   let chunks = ss.getSheetByName("PDFUploadChunks");
   if (!chunks) {
     chunks = ss.insertSheet("PDFUploadChunks");
@@ -994,7 +996,7 @@ function swamijiUploadInit_(data) {
   if (!Number.isInteger(count) || count !== expected || count > 10) throw new Error("Invalid chunk count.");
   const id = Utilities.getUuid().replace(/-/g,"");
   const db = swamijiUploadSheets_();
-  db.uploads.appendRow([id,name,size,count,"RECEIVING",new Date(),"",String(data.category||"").slice(0,100),String(data.topic||"").slice(0,200),String(data.className||"").slice(0,50),String(data.language||"").slice(0,50),"","NOT_RUN",""]);
+  db.uploads.appendRow([id,name,size,count,"RECEIVING",new Date(),"",String(data.category||"").slice(0,100),String(data.topic||"").slice(0,200),String(data.className||"").slice(0,50),String(data.language||"").slice(0,50),"","NOT_RUN","", ""]);
   return {ok:true,uploadId:id,chunkBytes:SWAMIJI_UPLOAD_CHUNK_BYTES_,chunkCount:count};
 }
 
