@@ -1091,6 +1091,13 @@ function swamijiSchedulePdfOcrWorker_() {
 }
 
 function swamijiProcessPdfOcrQueue_() {
+  // Remove the one-shot trigger that invoked this run. A fresh trigger is
+  // created at the end if more queued jobs remain.
+  ScriptApp.getProjectTriggers().forEach(trigger=>{
+    if(trigger.getHandlerFunction()==="swamijiProcessPdfOcrQueue_"){
+      try{ScriptApp.deleteTrigger(trigger);}catch(triggerCleanupError){}
+    }
+  });
   const db=swamijiUploadSheets_(), lock=LockService.getScriptLock();
   let job=null;
   lock.waitLock(10000);
